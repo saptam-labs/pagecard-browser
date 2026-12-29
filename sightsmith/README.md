@@ -21,8 +21,8 @@ here stays as it is, unrun on Windows, and is last in the order.
 
 ## The clone flaws are the specification
 
-The research pass in the browser repository (`docs/skydive-clones-2026-12-29.txt`) read the
-issue trackers of the two clones with real users. Each of their failures has a named
+The research pass in [docs/skydive-clones-2026-12-29.txt](docs/skydive-clones-2026-12-29.txt)
+read the issue trackers of the two clones with real users. Each of their failures has a named
 behaviour here that does the opposite, and a test in `tests.py`.
 
 | Flaw in the clones | What Sightsmith does instead | State |
@@ -120,7 +120,9 @@ file says.
 ## Layout
 
 ```
-sightsmith/sightsmith.py     providers, agent loop, safety, verification, platform layer, CLI
-sightsmith/tests.py          49 tests, mock platform and fake transport, no network
-sightsmith/docs/PROVIDERS.md how to add a provider
+sightsmith.py             providers, agent loop, safety, verification, platform layer, CLI
+tests.py                  49 tests, mock platform and fake transport, no network
+docs/PROVIDERS.md         how to add a provider
+docs/ANDROID-PLAN.md      the Android app: APK build, voice, the task loop, the consumer screen
+docs/skydive-clones-2026-12-29.txt   the research the flaw table comes from
 ```
