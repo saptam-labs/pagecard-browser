@@ -158,6 +158,8 @@ not seen to happen.
 
 ## 5. The first APK he can install: what it will and will not do
 
+The screen it opens to is described in section 7. One button, one line, nothing else.
+
 **It will:**
 
 - Install by sideload and ask for the two permissions above, with a screen that explains each.
@@ -182,7 +184,88 @@ not seen to happen.
   second machine, a pairing step that breaks on reboot, or root, and none of them is needed
   for what the accessibility service can already do.
 
-## 6. Order of work
+## 6. The consumer surface, and the gap it hides
+
+The principle: we are building the engine, and what reaches the person using it is the
+simplest thing that works. The simplicity is deliberate and it is a UI decision, not a thin
+engine. Everything in sections 1 to 6 still runs underneath; none of it becomes a switch.
+
+### The one screen
+
+- A large **button**, the only control on the screen.
+- One line under it: *"Tell me what to do on this phone and I will do it, then tell you what
+  happened."*
+- A status line that changes while it works: *Listening…*, *Opening Settings…*, *Done*, or
+  *I could not do that.*
+- Nothing else. No provider picker, no model name, no key field after first run, no console,
+  no list of actions, no log.
+
+### First run, in plain words
+
+Four steps at most, one action each, in this order, each on its own card with one button. The
+wording is the whole point, so it is written here rather than described:
+
+1. **"Android needs you to allow this once."** Shown only when the app was sideloaded on
+   Android 13 or later. The button opens Sightsmith's App info page; the card says *"Tap the
+   three dots at the top right, then Allow restricted settings, then come back."* The system
+   setting is never named as a setting.
+2. **"Let me see the screen and tap for you."** Button opens Accessibility settings. Card:
+   *"Find Sightsmith in the list, turn it on, and say yes to Android's warning. This is what
+   lets me read what is on screen and press things. I only read the screen while you have
+   asked me to do something."*
+3. **"Let me hear you."** The microphone permission, asked by Android itself.
+4. **"Keep me awake while I work."** The notification permission, so the Stop button is always
+   reachable. Skippable.
+
+There is no fifth card and no explanation of how any of it works. If a step fails, the card
+stays with one sentence saying what to do next, not why it failed.
+
+### What stays underneath and never becomes a switch
+
+| Engine piece | How it appears to the user |
+| --- | --- |
+| Provider adapters (three) | One default, chosen at build time. No picker. |
+| The key | Asked once, on the first run only, in one field with a link to where to get one, then never again |
+| Verification after every action | The status line saying *Done* only when the screen actually changed; otherwise *I could not do that* |
+| Safety gate and blocklists | Invisible. Credential and payment screens are simply not acted on |
+| Confirmation in 19 languages | One spoken question: *"This will delete something. Say yes to continue."* |
+| Stop | The notification's Stop action and the on-screen button, always present |
+| Budget | Invisible. When it is hit, one sentence: *"I have done as much as I should today. Try again tomorrow."* |
+
+### Failures, and the one-tap report
+
+A failure is one sentence a person can act on, plus a **Report** button:
+
+- *"I could not find the button you meant. Try saying the name that is written on it."*
+- *"This screen is one I am not allowed to touch."*
+- *"The phone stopped me. Open Settings, Apps, Sightsmith and allow restricted settings."*
+
+The technical detail goes to a local log the user never opens. **Report** opens a prefilled
+GitHub issue in the browser: build number, device model, Android version, the action type that
+failed, the error code, and the last twenty log lines **with all screen text and the spoken
+instruction removed**. That last part is not optional: a log from this app contains whatever
+was on the screen, and a public issue is public.
+
+The honest cost of that path: it needs a GitHub account. If the person has none, the same
+prefilled text is copied to the clipboard so they can send it however they like, and the app
+says so in the same sentence.
+
+### The product question this raises, which is not mine to answer
+
+"One button" and "no key" cannot both be true for a stranger, because somebody pays for the
+inference. Three ways out, and the plan does not pick one:
+
+1. **Bring a key once** (what v1 does): one field on first run, free AI Studio key, no cost to
+   us, and a wall for a normal consumer.
+2. **We pay**: a small proxy with a per-device daily cap. Real cost, real abuse surface, and
+   it needs his decision and his money.
+3. **On-device model**: no key, no cost, but a phone-sized model is not good enough at reading
+   a screen yet.
+
+v1 ships with (1) because it is the only one that needs no decision from him today. The other
+two are product decisions, and they should be made before anything is announced, not after.
+
+## 7. Order of work
 
 1. Kotlin app skeleton: manifest, accessibility service and config, the node-tree reader, the
    tree digest, the local commands. Unit-testable here only for the pure functions.
