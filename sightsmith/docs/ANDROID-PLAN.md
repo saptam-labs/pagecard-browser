@@ -1,174 +1,194 @@
 # Android first: the plan
 
-29 December 2026. Written after the platform order changed: Android first, then the
-browser, then the desktop layer. Nothing here is built yet; this is the plan and the
-evidence behind it, so the next commit is code rather than a guess.
+29 December 2026. Rewritten after the product shape was set: an Android APK, installed like
+any app, that he speaks to, that carries out the whole task, and that answers him by voice.
 
 The desktop layer in `sightsmith/` stays in the repository, unchanged, and drops to last.
+Nothing below is built yet. This is the plan and the evidence behind it.
 
-## 1. How an Android agent reads the screen and acts on it
+## 0. The shape, in one line
 
-**Reading.** Not pixels. An `AccessibilityService` with `canRetrieveWindowContent="true"`
-receives `AccessibilityNodeInfo` trees: for every visible control you get its text, its
-content description, its view id, its class, its bounds and whether it is clickable. That
-is exactly the shape Sightsmith already wants, because it is a list of named elements
-rather than a picture, so the element-identity design carries over instead of being
-reinvented.
+Install the APK, say what you want, watch it work the phone, hear it say what it did.
 
-- The service is declared in the manifest with `BIND_ACCESSIBILITY_SERVICE` and a config
-  file that sets `canRetrieveWindowContent` and `canPerformGestures`.
-  https://developer.android.com/guide/topics/ui/accessibility/service
-- The tree is text. A full screen is usually a few kilobytes to a few tens of kilobytes,
-  against a few hundred kilobytes for a screenshot, which matters for data and for the
-  model's context.
+## 1. The APK, and how it gets built
 
-**Acting.** In order of preference:
+This machine cannot build it: no Android SDK, no Gradle, 1 CPU and 1.9 GB of memory, which
+is under what a Gradle build wants. So the build runs in GitHub Actions on the public
+repository, which costs nothing for public repos.
 
-1. `AccessibilityNodeInfo.performAction(ACTION_CLICK)` on the node that matches the named
-   element. This is the Android equivalent of our element target: it is an action on a
-   named control, not a coordinate.
-2. `ACTION_SET_TEXT` for text fields, which is faster and more reliable than typing.
-3. `ACTION_SCROLL_FORWARD` / `ACTION_SCROLL_BACKWARD` on a scrollable node.
-4. `dispatchGesture()` with a tap or a swipe, only when there is no node to act on. This is
-   the coordinate path, and it will be marked as fragile the way `kind=point` is on desktop.
-5. `performGlobalAction(GLOBAL_ACTION_BACK / HOME / RECENTS)` for navigation.
+**The workflow** (`.github/workflows/android.yml`), about twenty lines:
 
-**What it cannot see or do, honestly:**
+```yaml
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: chmod +x ./sightsmith/android/gradlew
+      - run: ./sightsmith/android/gradlew -p sightsmith/android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sightsmith-debug-apk
+          path: sightsmith/android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-- **Canvas, games, and custom-drawn screens.** If an app draws its own UI, the tree is
-  empty or nearly so. Nothing can be clicked by name there. The fallback is a screenshot
-  plus a coordinate, which is the weak path.
-- **Secure windows.** `takeScreenshot()` returns `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW` for
-  a window with `FLAG_SECURE`, so banking apps and DRM video cannot be captured at all.
-  That is a good thing, and Sightsmith refuses those windows anyway.
-- **Apps that hide their content.** `importantForAccessibility="noHideDescendants"` or a
-  sparse tree makes an app unreadable. WebViews vary: some expose their DOM as
-  accessibility nodes, some expose one blob.
-- **The keyboard** is its own window, and typing through `ACTION_SET_TEXT` avoids it
-  entirely, which is why it comes before gesture typing.
-- **Some banking and payment apps detect that an accessibility service is enabled** and warn
-  or refuse to run. Sightsmith's own blocklist already refuses those windows, so the two
-  agree: it will not touch them.
-- **System dialogs** (permission prompts, the power menu) are partly readable and mostly not
-  actionable. Sightsmith stops and asks instead of guessing.
+**No signing secrets are needed.** A debug build is signed by the Android Gradle Plugin with
+a debug keystore that it generates itself on the runner. That is enough to install on his
+phone, and it is why this can work with no accounts, no keystore file and no secrets in the
+repository. A release-signed build would need a keystore, and that can wait.
 
-**Out of scope unless he asks:** root, `adb`/`uiautomator` over wireless debugging, and
-Shizuku. All three need a second device, a pairing step that breaks on reboot, or root. The
-accessibility service needs none of that.
+**What he taps, in order.** Artifacts need a signed-in GitHub session with read access, and
+GitHub keeps them for 90 days by default, so this has to be done while the run is recent:
 
-## 2. What it needs from him
+1. On the phone, open `github.com/saptam-labs/pagecard-browser/actions` in the browser.
+2. Tap the newest green run of "android".
+3. Scroll to **Artifacts** and tap **sightsmith-debug-apk**. It downloads a zip.
+4. Open the phone's File Manager, Downloads, tap the zip, **Extract**.
+5. Tap `app-debug.apk`, then **Install**. Android asks to allow installs from that app the
+   first time; Play Protect will warn that the app is unknown, and installing anyway is the
+   expected step for a sideload.
+6. Open Sightsmith, then do the two permission steps in section 2.
 
-**Install.** There is no Play Store listing, so the APK is sideloaded: download it, tap it,
-allow "install unknown apps" for the browser or file manager that opens it, and confirm the
-Play Protect prompt.
+Steps 3 to 5 are the awkward ones on a phone. If the unzip step annoys him, the alternative
+is a workflow step that copies the APK to a `dist/` path in the repository, which makes it a
+single tap on a raw file. That is a published binary in a public repo, so it is his call and
+I will not do it unasked.
 
-**One extra step on Android 13 and later, which is where most sideloaded accessibility apps
-die:** Android restricts some settings for apps installed outside a store, and accessibility
-is one of them. The toggle is greyed out until he opens Settings > Apps > Sightsmith > the
-three-dot menu > **Allow restricted settings**. Google's own page documents this and even
-names accessibility as the example.
-https://support.google.com/android/answer/12623953
+## 2. Voice in, voice out
 
-**Enable the service.** Settings > Accessibility > Downloaded apps > Sightsmith > On. Android
-will show its warning that the app can view and control the screen. That warning is accurate
-and he should read it before saying yes.
+Both use Android's own engines. No third-party service, no key, no account.
 
-**On a Redmi, three more switches, or HyperOS will kill it:**
+**In.** `SpeechRecognizer`, which is the system recogniser behind the microphone key on the
+keyboard. The app sets the language explicitly rather than trusting the device default.
 
-- Autostart: allow Sightsmith to start itself.
-- Battery saver: set Sightsmith to "No restrictions".
-- Lock it in the recents screen so the cleaner leaves it alone.
+- Language: `hi-IN` and `bn-IN` are supported by Google's recogniser and by the system TTS
+  engine on essentially every phone sold in India, including his Redmi. English stays
+  available, and the language is a setting, not a guess.
+- **On-device or online.** `RecognizerIntent.EXTRA_PREFER_OFFLINE` asks for on-device
+  recognition. Android reports `ERROR_LANGUAGE_UNAVAILABLE` when the language is supported
+  but its model is not downloaded, and `ERROR_LANGUAGE_NOT_SUPPORTED` when it is not
+  available at all; `SpeechRecognizer.triggerModelDownload()` can fetch the model.
+  https://developer.android.com/reference/android/speech/SpeechRecognizer
+  So the app does this: try on-device first when the setting says so, and if the model is
+  missing, offer the download once, then fall back to the online recogniser, which needs a
+  connection. If neither works, the text box is always there.
+- Hindi and Bengali on-device models are a download, not a given. Saying that plainly is
+  better than discovering it on his phone.
 
-His phone is a Redmi Note 15 5G on HyperOS, and aggressive background management is the
-single most likely reason a working build appears broken.
+**Out.** `TextToSpeech`, also the system engine. `setLanguage()` returns `LANG_MISSING_DATA`
+when the voice data is not installed and `LANG_NOT_SUPPORTED` when the language is not
+available at all; `isLanguageAvailable()` can be checked first, and the app can open the
+system's voice-data installer with `ACTION_INSTALL_TTS_DATA`.
+https://developer.android.com/reference/android/speech/tts/TextToSpeech
 
-**What breaks, and what the app does about it:**
+- If Hindi or Bengali voice data is missing, the app says so once, offers the installer, and
+  meanwhile speaks in the closest available voice and always shows the same words on screen.
+- Every answer is on screen as well as spoken. Voice is the interface, not the only channel.
 
-- **The OS kills the service.** Low memory, a battery cleaner, a reboot, or the system
-  disabling a service that misbehaves. The service is not a foreground service by itself, so
-  it does not get the foreground exemption; a persistent notification from the app helps but
-  is not a guarantee.
-- **The app must not pretend.** If the service is not connected, every command says so and
-  nothing is attempted. If it dies mid-task, the task stops at the last verified step, and
-  reopening the app offers to resume from there rather than starting over.
-- **Reboot.** Android normally re-enables an accessibility service after a reboot if the user
-  enabled it, but OEM cleaners can turn it off. The app checks on start and says which of the
-  three switches is off.
+**What the voice actually says.** Not a chat reply. One sentence before an action ("Opening
+Settings, then Display") and one at the end, built from the verified result: "Done, the
+brightness is at 40 per cent", or "I could not do that: the screen did not change after I
+tapped Display." That is the difference between a voice assistant and a voice wrapper around
+a model that lies.
 
-## 3. The provider layer, and whether a screenshot loop is viable
+## 3. Doing the task
 
-The provider layer carries over as a **design**, not as code: Android has no Python, so the
-adapters are re-implemented in Kotlin. The shapes stay identical, because they are just HTTP
-JSON: `gemini` (`generateContent` with `inline_data`), `openai` (any `/chat/completions`
-with a data-URL image), `anthropic` (Messages API with a base64 image block). The privacy
-line per provider, the one-line-before-first-send rule and the budget stay as they are.
+**Reading.** An `AccessibilityService` with `canRetrieveWindowContent="true"` gives a tree of
+`AccessibilityNodeInfo`: text, content description, view id, class, bounds, clickable. That is
+a list of named elements, not a picture, which is why the element-identity design carries
+over from the desktop build instead of being reinvented.
+https://developer.android.com/guide/topics/ui/accessibility/service
 
-**A screenshot per step is not viable as the default, for three measured reasons:**
+**Acting**, in order of preference: `performAction(ACTION_CLICK)` on the named node;
+`ACTION_SET_TEXT` for fields; `ACTION_SCROLL_FORWARD`/`BACKWARD`; `dispatchGesture()` only
+when no node exists; `performGlobalAction(BACK/HOME/RECENTS)`.
 
-1. **Rate.** `AccessibilityService.takeScreenshot()` refuses a second call within 333 ms;
-   the constant is `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS = 333` in AOSP,
-   and the error code is `ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT`.
-   https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/accessibilityservice/AccessibilityService.java
-   That is not a hard limit on a task, but it rules out anything that looks continuous.
-2. **Data.** A 1080x2400 screen at half scale is roughly 540x1200, about 100 to 300 KB as
-   PNG, per step. Ten steps is a few megabytes on mobile data, every time.
-3. **Battery.** Encoding and uploading a screenshot costs far more than reading a node tree,
-   and the network call dominates either way.
+**What it cannot do, and where it stops and asks:**
 
-So the default is the **node tree as text**, and a screenshot is taken only when the tree is
-empty, or when he explicitly asks to look at the screen. That is also the privacy answer: the
-thing that leaves the phone is text, not a picture of his screen.
+- **Canvas and games.** If an app draws its own UI the tree is empty. No named element, no
+  click. It stops and says it cannot see the screen, rather than guessing coordinates.
+- **Secure windows.** A `FLAG_SECURE` window cannot be captured or read; the screenshot API
+  returns `ERROR_TAKE_SCREENSHOT_SECURE_WINDOW`. Banking, DRM and some chat apps are out,
+  and the app refuses them before acting, as it already does on desktop.
+- **Apps that hide their content** (`importantForAccessibility="noHideDescendants"`, sparse
+  trees) are unreadable. Same answer: stop, say so.
+- **System dialogs and permission prompts** are partly visible and mostly not actionable.
+  The app asks him to do that step.
+- **Anything that needs money, deletion, or a message sent** stops for a spoken yes, in his
+  language, with the same 19-language word lists as the desktop build.
 
-## 4. What survives from Sightsmith, and what is Android-only
+**Kept from sightsmith, because these are the parts that beat the clones:**
 
-**Survives, as shared specification (and where it can, as code):**
-
-| Piece | How it carries over |
+| Piece | On Android |
 | --- | --- |
-| Action vocabulary | Same eight actions: click, move (tap), type, key, scroll, open, wait, done |
-| Validation | Same rules: unknown type refused, empty target refused, oversized text refused, out-of-range wait refused |
-| Safety gate | Same 19-language word lists, same credential and payment blocklist, same fail-closed confirmation |
-| Verification | Same idea, different sensor: the node tree digest before and after, instead of a pixel digest. `unchanged` still means "not reported as done" |
-| Element identity | Stronger than on desktop: a node has a view id, a class and a label, and it is re-resolved at action time |
-| Providers | Same three adapters, same privacy lines, same one-line rule |
-| Budget | Same daily and per-minute ceiling |
+| Verification after every action | The node tree is digested before and after; no change means `unchanged`, never "done" |
+| Element identity | Stronger here: a node has a view id, a class and a label, re-resolved at action time |
+| Safety gate | Same blocklists, same 19 languages, same fail-closed rule |
+| Confirmation | Spoken yes, or the screen's own button; no terminal, no action |
+| Providers | Same three adapters, same privacy line once before the first send, same budget |
+| Action vocabulary | click, tap, type, key, scroll, open, wait, done |
 
-**Android-only:** the AccessibilityService itself, the permission and restricted-settings
-flow, the foreground notification, the node-to-element mapping, gesture dispatch, and the
-OEM battery switches.
+**New, Android-only:** the service and its config, the permission and restricted-settings
+flow, the foreground notification with Stop, the node-to-element mapping, gesture dispatch,
+the speech in and out, and the OEM battery switches.
 
-**Desktop-only, and now last:** `WindowsPlatform`, the GDI capture, SendInput, UI Automation
-lookup. Unchanged in the repository, and still unrun on Windows.
+## 4. What it needs from him, and what will break
 
-## 5. The smallest thing he can install and try
+**Install:** section 1.
 
-**v0.1 of the Android app, one screen and one service:**
+**Two steps that decide whether it works at all:**
 
-- A single text box: type an instruction, press Go.
-- It reads the current screen's node tree, asks the chosen provider for one action, performs
-  it, re-reads the tree and reports **verified** or **unchanged** with the reason.
-- Local commands with no model and no network: back, home, recents, scroll up and down, tap a
-  named control, open an app by name. These work before any key is entered.
-- A persistent notification with Stop, and a Stop on the screen.
-- The provider line and the screen-leaves-the-phone question, asked once, before the first
-  model step.
+1. **Allow restricted settings** (Android 13 and later). A sideloaded app cannot turn on
+   accessibility until he opens Settings > Apps > Sightsmith > three-dot menu > **Allow
+   restricted settings**. Google documents this and names accessibility as the example.
+   https://support.google.com/android/answer/12623953
+2. **Enable the service:** Settings > Accessibility > Downloaded apps > Sightsmith > On.
+   Android shows its warning that the app can view and control the screen. It is accurate.
 
-**What it will not do in v0.1:** voice, screenshots as the default, tasks longer than eight
-steps, scheduled or background tasks, the browser integration, and anything on a secure
-window.
+**On a Redmi, three more switches or HyperOS will kill it:** allow Autostart, set the battery
+saver to "No restrictions", and lock it in recents.
 
-**How it gets built.** There is no Android SDK on this machine and no room for one (1 CPU,
-1.9 GB). The build runs in GitHub Actions on the public repository, which is free for public
-repos, and produces a debug APK as a workflow artifact. Downloading an artifact needs him
-signed in to GitHub, which he already is. No release is published and nothing is announced.
+**What breaks:** the OS kills the service on low memory, after a reboot, or when a cleaner
+runs. The app checks on start and names which switch is off. A task that dies mid-way stops
+at the last verified step and can be resumed, and nothing is ever reported as done that was
+not seen to happen.
 
-## What I would do, in order
+## 5. The first APK he can install: what it will and will not do
 
-1. The Kotlin app skeleton: service declaration, config, the node-tree reader, the tree
-   digest, and the local commands. Testable here only by unit tests on the tree-to-elements
-   function, which is pure Kotlin over a parsed structure.
-2. The provider adapters in Kotlin, with the same three shapes and the same privacy lines.
-3. The loop: validate, act, re-read, verify, stop after three repeats.
-4. The CI workflow that produces the APK, then a run on his phone, then fix what breaks.
+**It will:**
 
-Step 4 is where the real work starts, and it needs his phone, not more code from me.
+- Install by sideload and ask for the two permissions above, with a screen that explains each.
+- Take a spoken or typed instruction in English, Hindi or Bengali.
+- Read the current screen, ask the chosen provider for one action, perform it, re-read the
+  screen, and report **verified** or **unchanged** out loud and on screen.
+- Run a task of up to eight steps, stopping to ask before anything that pays, deletes, sends
+  or touches a credential screen.
+- Work without any key for local commands: back, home, recents, scroll, open an app by name,
+  tap a named control.
+- Say the provider's one-line privacy statement before the first time anything leaves the
+  phone, once, and never again.
+
+**It will not:**
+
+- See a canvas, a game or a secure window. It will say so.
+- Work with the screen off, or in another app's private data.
+- Run scheduled or background tasks, or listen continuously for a wake word.
+- Use a screenshot by default. Screenshots are a fallback for an empty tree, and the thing
+  that leaves the phone is text.
+- Do anything on a rooted device or through `adb`, `uiautomator` or Shizuku. Those need a
+  second machine, a pairing step that breaks on reboot, or root, and none of them is needed
+  for what the accessibility service can already do.
+
+## 6. Order of work
+
+1. Kotlin app skeleton: manifest, accessibility service and config, the node-tree reader, the
+   tree digest, the local commands. Unit-testable here only for the pure functions.
+2. The three provider adapters in Kotlin, same shapes and same privacy lines.
+3. The loop: validate, act, re-read, verify, stop after three repeats, speak the result.
+4. Speech in and out, with the language settings and the missing-data paths.
+5. The CI workflow, then the first APK, then his phone, then fix what breaks.
+
+Step 5 is where the real work starts, and it needs his phone.
