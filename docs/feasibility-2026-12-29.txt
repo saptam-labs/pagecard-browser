@@ -1,0 +1,332 @@
+AI BROWSER - FEASIBILITY AND ARCHITECTURE PASS
+29 December 2026
+Everything below was measured or read today. Where I could not check something, I say so.
+
+------------------------------------------------------------
+1. WHAT I ACTUALLY CHECKED IN OUR OWN SETUP
+------------------------------------------------------------
+Present and working:
+- Chrome 159.0.8154.58 (full Chrome, not Chromium) runs headless and is drivable over its
+  debug protocol from Node 22.24. I drove it today: navigated to three real sites, read the
+  page, measured it.
+- playwright-core and puppeteer-core install in about 2 seconds (48 MB) and control that
+  installed Chrome directly. No 150 MB browser download needed. They are libraries, not
+  the browser.
+- Node 22.24, Python 3.10 (numpy, pillow, requests), git, curl, zip, ffmpeg.
+- Disk: 497 GB free. Plenty.
+
+Missing, and how it is obtained for free:
+- Java 11 runtime only, no javac. JDK 17 is a free download from Adoptium.
+- No Android SDK, no Gradle, no Kotlin, no adb. All free: Google's command-line tools,
+  the Gradle distribution, Kotlin compiler, platform-tools. I confirmed all of those
+  download hosts answer today (HTTP 200).
+- No Playwright browser bundle. Not needed, we have Chrome.
+
+The real limit is the machine itself: 1 CPU and 1.9 GB RAM. That is enough to run Chrome
+and to write and test the page-reading and action code. It is not enough to run a full
+Android/Gradle build (wants 2 to 4 GB) or a 4B model. So: code and test here, build the
+APK in free CI (GitHub Actions, free for public repos), run models on the phone or the
+laptop.
+
+------------------------------------------------------------
+2. THE PAGE-TO-MODEL QUESTION, MEASURED
+------------------------------------------------------------
+This is the part that decides whether the idea works, so I measured it rather than guessed.
+Mobile viewport, 412 x 915, three real pages:
+
+Internshala content-writing listing
+  raw HTML                     677,751 chars  (~169,000 tokens)
+  full accessibility snapshot   59,368 chars  (~14,800 tokens)
+  compact page card              7,255 chars  ( ~1,800 tokens)
+  card cut to the visible area   1,106 chars  (  ~280 tokens)
+  167 interactive elements, 65 form fields
+
+Business Upturn article
+  raw HTML                     220,076 chars  (~55,000 tokens)
+  full accessibility snapshot   25,956 chars  ( ~6,500 tokens)
+  compact page card              6,285 chars  ( ~1,600 tokens)
+  card cut to the visible area   1,701 chars  (  ~425 tokens)
+
+What this means, plainly:
+- A page can be compressed about 90 times and still keep every button, link and form
+  field with its label. That is the good news, and it is the whole basis of the idea.
+- Sending the browser's accessibility tree as-is does not work. 14,800 tokens will not fit
+  a phone model's context, and it is mostly navigation clutter. This is the difference
+  between a design that runs and one that dies quietly on the phone.
+- The useful unit is the viewport, not the page: 280 to 430 tokens per step. That is what
+  a 2B to 4B model can hold, with room to think.
+
+------------------------------------------------------------
+3. WHERE THE DIFFICULTY ACTUALLY SITS, RANKED
+------------------------------------------------------------
+1. The model on his hardware. This is the biggest risk and it is not a browser problem.
+   An 8 GB phone fits Qwen3 1.7B (~1 GB) or Llama 3.2 3B / Qwen3 4B at 4-bit (~2.3 GB).
+   Published CPU numbers on a Pixel 10, a much faster chip than his Snapdragon 6 Gen 3,
+   are 15 to 28 tokens per second for 0.6B to 1.7B models. Assume 3 to 8 tokens per second
+   for him, plus 30 to 60 seconds to read a 1,500-token page card. A ten-step task is
+   several minutes. Fine if he starts it and walks away. Too slow for back-and-forth.
+   Small models also fail at planning, not at clicking: they lose the goal, repeat an
+   action, or declare success without checking.
+2. Making an action land on the right element. The model says "click Apply". Between the
+   decision and the click the page can re-render. Elements need handles that survive that,
+   and a re-find step with a confidence score. Iframes, shadow DOM and anything drawn on a
+   canvas (Google Docs, maps, some dashboards) break this.
+3. Deciding what goes in the page card. Cookie banners, sticky headers, carousels, and the
+   one required field sitting below the fold. A wizard split across three screens is three
+   cards, and the model has to remember what it typed on screen one.
+4. Session, encryption and safety. An agent holding his logins can spend money, send
+   messages and delete things. The rules have to be enforced in the action layer, not asked
+   for in a prompt. Sections 5 and 6 cover the two halves of this.
+5. Android packaging: build, sign, install, update, and HyperOS killing background work.
+6. Maintenance. A general protocol survives site redesigns far better than scripts, but
+   the action layer will need tuning forever.
+
+------------------------------------------------------------
+4. THE ARCHITECTURE I WOULD BUILD (one page)
+------------------------------------------------------------
+Host layer - two thin hosts, one core:
+  PC: Chrome driven over its debug protocol, dedicated profile folder.
+  Android: our own app with an embedded WebView (it is Chromium, kept updated by the
+  Play Store as Android System WebView), driven in-process by injected JavaScript. No adb,
+  no root, no Termux.
+
+Page Compiler (injected JavaScript, identical on both):
+  Turns the live page into a Page Card: url, title, landmarks, the interactive elements in
+  the viewport with a stable handle each, the form schema (label, type, required, options,
+  current value), open dialogs, and headings. Plus a read-region call for when the task
+  needs the article text rather than the controls.
+  Handle = hash of role + accessible name + DOM path signature. Every action re-resolves
+  it: exact, then role+name, then role+position, then fuzzy, and reports which one matched.
+
+Action Bus - a closed vocabulary, never free-form script from the model:
+  click, type, select, scroll, navigate, back, read_region, upload_file, wait_for,
+  submit_form, stop. Every action returns ok, the page patch (what changed), and the new
+  card. The model never gets to run JavaScript.
+
+Pacing controller - in the action bus, not in the prompt:
+  Every action passes through it before it is dispatched. Per-domain token bucket, jittered
+  delays, reading dwell time, and a stop on any push-back. Section 6.
+
+Vault - the profile, encrypted:
+  Cookies, local storage, saved credentials and session tokens live in one encrypted store,
+  unlocked at task start and wiped at task end. Section 5.
+
+Agent loop:
+  task -> plan -> one action -> read the patch, not the whole page -> check the effect ->
+  next. Bounded steps, retries with a different strategy, and an explicit "stuck" state
+  that tells him where it stopped instead of clicking something else.
+
+Policy gate (this is where his rules live, in code):
+  Action classes: read, navigate, fill, submit, pay, delete, send. Payment fields and
+  irreversible submits always stop for a yes. Domain allowlist. A visible stop button.
+
+Step feed - every action emits one structured event:
+  One append-only log per task, rendered by three surfaces: the Android app and its single
+  updating notification, a desktop window with tray icon, and a local browser tab. Section 7.
+
+Model adapter, one interface, two back ends:
+  local llama.cpp with a grammar that makes invalid actions impossible to emit, or a
+  free-tier key for speed. Same prompts, same page card, same actions.
+
+What is genuinely ours: the page card format, the handle protocol with confidence-based
+re-finding, patch-based observation, the pacing controller, the policy gate and the step
+feed - published as a spec with two reference hosts. Not the engine, and not the automation
+layer that already exists.
+
+------------------------------------------------------------
+5. ENCRYPTION AT REST: WHAT IT PROTECTS, AND WHAT IT CANNOT
+------------------------------------------------------------
+Design, on Android:
+- The master key is generated inside the device's Keystore and is non-exportable. On most
+  phones that means it sits in the TEE or StrongBox, a separate chip. Our app can ask the
+  Keystore to decrypt something; it can never read the key itself, and neither can anyone
+  who copies our files. That is the strongest available form of "the key only exists on his
+  device, never synced, never sent anywhere".
+- The profile itself is one encrypted blob (AES-256-GCM, or SQLCipher if we want queries),
+  wrapped by that Keystore key. Credentials, cookies, local storage and session tokens are
+  inside it.
+- The profile folder is excluded from Android backup and from any cloud sync, so there is
+  no copy of it to steal in the first place.
+- Unlock for the length of a task: the Keystore key is set to require device authentication
+  with a zero-second validity window. At task start he confirms with biometrics or his PIN
+  once, the wrapped profile key is unwrapped into memory, and the task runs. At task end
+  the memory holding it is zeroed and the Keystore authorisation has already expired, so
+  the profile cannot be unwrapped again without another confirmation.
+- On PC: the OS keychain where one exists, otherwise a passphrase-derived key (Argon2id).
+  Same shape: unlock at start, wipe at end, no copy on disk that works without the key.
+
+What this actually protects: a stolen file, a stolen backup, a copied profile folder, or
+someone with the phone but not his PIN. Those are useless without the chip.
+
+What it cannot protect, said plainly:
+- While a task is running, the profile is decrypted in the app's memory and the WebView is
+  holding live session cookies. Anybody with root, a memory dump, malware on an unlocked
+  phone, or a malicious app with accessibility permissions can read it in that window. No
+  design avoids this, because the browser has to hold the session to use it.
+- A coerced unlock, or a compromised operating system, defeats any app-level encryption.
+- The site itself, and the network, see the traffic. This protects storage, not transit.
+- Nothing protects a screenshot of a logged-in page.
+So the promise is: "a stolen profile is useless to a thief", not "nobody can ever get in".
+The window is kept as short as the task and closed immediately after.
+
+------------------------------------------------------------
+6. PACING, BACKOFF, AND WHERE THE TOOL REFUSES TO ACT
+------------------------------------------------------------
+What is built in:
+- Jittered delays between actions, not a fixed interval. A machine-perfect 3.000 second gap
+  is itself a signature; humans are ragged.
+- Reading dwell time scaled to the amount of text on the card, and scrolling in steps
+  rather than jumping to the bottom.
+- Per-domain limits: a small number of actions per minute and a daily ceiling, kept in a
+  local table the agent cannot override.
+- Backoff on the first sign of push-back: a 429, a 403, a 503, an unexpected logout, a
+  "verify you are human" page. It slows down, then stops and reports. It never retries
+  through a challenge.
+- Long tasks are broken into sessions with pauses, so it does not look like a scraper.
+
+What is not built, on purpose: no CAPTCHA solving, no IP or fingerprint rotation, no
+headless-stealth tricks, no retry through a block. Those are the tools of evasion, and his
+rule is that he never risks an account ban.
+
+The line, stated honestly: pacing stops the tool tripping a site by accident. It does not
+make automation permitted. Where a site's terms forbid automated use, the tool stops and he
+does that task by hand. Where the terms are unclear, it runs in assist mode: it fills the
+form and stops, and he presses the final button himself.
+
+Categories that rules out, unless the site explicitly allows automation:
+- banks, payments and financial accounts;
+- government and tax portals;
+- ticket sales, sneaker drops and anything with a queue or a flash sale;
+- social platforms whose terms forbid automation (Instagram, X, LinkedIn, Facebook,
+  WhatsApp Web);
+- large marketplaces with automation clauses (Amazon, eBay);
+- streaming services and any DRM-gated site;
+- anything that greets the first visit with a CAPTCHA or a "verify you are human" page;
+- any site that answers with a block or a challenge mid-task.
+
+This matters for the milestone: job boards sit in the grey zone. The three test tasks below
+therefore run in assist mode - the agent fills everything and stops at the submit - which
+is both safer for his accounts and enough to prove the idea.
+
+------------------------------------------------------------
+7. THE LIVE STEP FEED AND NOTIFICATIONS
+------------------------------------------------------------
+One log, three surfaces. Every action in the bus emits a structured step event: task id,
+step number, time, kind (plan, act, observe, verify, blocked, decision, done), one plain
+sentence, the action, the label of what it acted on, the result, and the page url and
+title. The log is append-only. The feed is that log rendered; the notification is its
+newest line.
+
+Secrets are removed at the logger, not at the screen. A value typed into a password or card
+field never enters the log at all, so it cannot appear in the feed, in a notification, or
+in a screenshot of either. That is the only reliable way to keep a step-by-step feed safe.
+
+On Android:
+- A foreground service, which a long task needs anyway, owns one notification with a fixed
+  id and updates it in place: "Step 7 of 20 - filling email - internshala.com", with a
+  progress bar. One notification for the whole task, never one per click.
+- Two channels. Routine steps go on a silent low-importance channel, so the shade updates
+  with no sound. Decisions, failures and completion go on a high-importance channel that
+  buzzes and shows as a heads-up. That is the line between knowing and being nagged.
+- The decision notification carries buttons - Approve, Skip, Stop - wired into the action
+  bus, so he can answer without opening the app.
+- Updates are coalesced to at most one every two or three seconds, so the shade does not
+  flicker and Android does not throttle it.
+- When the task ends, the ongoing notification is replaced by a dismissible summary with
+  the outcome.
+
+On the desktop: the same log through the same renderer - a small window, a tray icon, OS
+toasts on the same three triggers, and a local page at 127.0.0.1 he can keep in a browser
+tab.
+
+How the same feed reaches both, with no server we pay for:
+- The task runs on one host, phone or PC, and writes the log there. That host is the source
+  of truth; the other device is a viewer.
+- Same network: the second device pairs once by QR code, exchanging a key, then subscribes
+  to the log over an encrypted connection on the local network. Nothing leaves the house,
+  no account, no cloud.
+- Different networks: nothing by default, because a relay means his browsing activity
+  passing through someone else's server, which breaks his own privacy rule. Optional and
+  off unless he asks for it: a free ntfy topic carrying only a short status line ("task 3,
+  step 7 of 20, waiting for you"), never page content.
+- If the two devices never share a network during a task, the phone shows the full feed the
+  next time they do. The honest limit: a live cross-network feed needs a relay, and I would
+  not build one by default.
+
+------------------------------------------------------------
+8. THE MILESTONE: THREE TASKS, NO SITE-SPECIFIC CODE
+------------------------------------------------------------
+Per his correction, the proof is not one scripted flow. It is three unrelated tasks on
+sites the code has never seen, using the same generic reader and actor:
+
+A. A job application on a site never seen: open a listing, find the apply form, fill name,
+   email and experience from a stored profile, attach the CV, and stop at the final submit
+   for a yes. Proves form understanding, multi-field fill, file upload, the gate.
+
+B. A fact-finding task across pages: "find the cheapest X on this site and give me the
+   price and the link" - search, filter, paginate, open a detail page, report. Proves
+   navigation, list handling and extraction.
+
+C. A logged-in action: sign in with a stored password, draft a post or add an item to a
+   cart, then stop before the irreversible commit. Proves the encrypted vault, session
+   handling, and patch-based verification.
+
+What has to be true for that to count:
+- a form page card under about 1,500 tokens, and under about 500 per step;
+- grammar-constrained output, so a 3B model physically cannot emit a malformed action;
+- handles re-found correctly on at least 95 per cent of unseen pages;
+- the agent notices its own failure and says where it stopped;
+- the profile unlocks only for the task and is wiped after it;
+- the feed shows every step, the single notification advances with the screen off, and a
+  decision alert reaches him within seconds;
+- one model path that actually runs on his phone, or the free-key path enabled.
+
+If it needs a per-site handler to pass any of the three, that is a design failure and I
+will say so rather than ship it.
+
+------------------------------------------------------------
+9. WHAT WILL NOT WORK, OR SHOULD NOT BE ATTEMPTED
+------------------------------------------------------------
+- Writing a browser engine. Chromium underneath, ours on top, exactly as he said.
+- Per-site scripts as the main mechanism. Only defensible as a fallback for canvas apps
+  like Google Docs, and then it is a different, narrower product.
+- Chrome on Android's built-in AI. The Prompt API and the other foundation-model APIs are
+  desktop only today; Chrome for Android is not supported. Verified in Chrome's own docs.
+- Playwright's Android mode as a phone-only path. It needs adb from a computer.
+- Termux as the runtime. Unstable on Android 12 and up, and HyperOS kills background
+  processes. It also cannot drive the real Chrome without adb.
+- A 7B or larger model on the phone. It will not fit or will be unusably slow.
+- Google sign-in inside our WebView. Google blocks OAuth in WebViews as an insecure
+  browser. Gmail, Drive and anything using Google login will have to go through the real
+  Chrome or be accepted as unsupported.
+- Getting around Cloudflare or bot checks, or automating sites that forbid it.
+- Play Store distribution: 25 dollars plus identity verification, which breaks the
+  no-money rule. Sideloading is the path, and Google's developer verification requirement
+  starts in four countries in September 2026 and goes global in 2027; India is not in the
+  first wave, adb installs stay exempt, and there is a one-time advanced flow to allow
+  unverified apps when it does arrive.
+- A live feed across different networks without a relay. One of the two devices has to be
+  reachable; same-network is free and private, anywhere-else is not.
+- iOS. No Apple ID, and none of this transfers.
+
+------------------------------------------------------------
+10. THE ONE DECISION THAT IS HIS, NOT MINE
+------------------------------------------------------------
+He asked for no API key, ever. On his phone, local-only means minutes per task and a
+weaker planner. The free-tier key means a fast, stronger model but a key and the page
+content leaving the phone. His site logins stay keyless either way; the key would only be
+for the model.
+
+My recommendation: build it model-agnostic, ship local-first with the key as an optional
+switch he controls, and let the three-task test decide whether local is good enough. I am
+not choosing that for him.
+
+------------------------------------------------------------
+11. WHAT I COULD NOT VERIFY
+------------------------------------------------------------
+- His phone's exact Android version and free RAM, so the real tokens per second on a
+  Snapdragon 6 Gen 3 is an estimate from a faster phone's published numbers.
+- Whether a specific site's bot protection will block our WebView.
+- GitHub Actions build minutes: no repository was created, as instructed, so this is from
+  GitHub's published free tier, not a test.
+- Whether HyperOS 4 on his phone ships a WebView new enough for every site.
