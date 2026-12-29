@@ -8,7 +8,7 @@ to run it.
 | --- | --- | --- |
 | [browser/](browser/) | An AI-first browser for PC and Android that works from existing sign-ins with no API keys: page-card protocol, encrypted local vault, pacing layer, on Chromium | Design stage, documents only |
 | [sightsmith/](sightsmith/) | An agent with a pluggable model, a check after every action, and the failures of the existing Skydive clones as its specification. Desktop today, Android next | 0.2.0. Providers, loop, safety and verification tested; Windows layer written, not run; Android plan written, not built |
-| skills | An agent-skill format and toolkit, with the research on how the existing ones are built and where they break | Research in progress, no folder yet |
+| [skills/](skills/) | An agent-skill format and toolkit, with the research on how the existing ones are built and where they break | Research written (README and proposal), nothing built |
 
 ## The one thing worth knowing
 
