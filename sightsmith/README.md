@@ -9,6 +9,10 @@ privacy path and the change detection are written and tested here. The Windows s
 input and accessibility code is written and has never run on Windows. The split is kept
 visible everywhere below, because it is the difference between a claim and a fact.
 
+Platform order (29 December 2026): Android first, then the browser, then this desktop
+layer. The Android plan is in [docs/ANDROID-PLAN.md](docs/ANDROID-PLAN.md); the desktop code
+here stays as it is, unrun on Windows, and is last in the order.
+
 ## What it is not
 
 - Not a clone of OpenAI Skydive and not built from its binary.
