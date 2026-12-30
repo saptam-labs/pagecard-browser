@@ -6,6 +6,15 @@ generates on the runner.
 
 ## What this build does today
 
+A key, once. The first screen asks for one key and names where free ones come from:
+Google AI Studio, NVIDIA, OpenRouter or Groq. The key is stored on the phone only and
+is sent to that one provider and nowhere else. **Local commands run with no key at all.**
+
+With a key, a spoken-or-typed request becomes a task: the app reads the screen, asks the
+chosen provider for one step, checks the step, does it, reads the screen again and says
+what actually changed. It stops after eight steps, stops if the same step runs three
+times, and stops for a yes before anything that deletes, pays or sends.
+
 Local commands, no model, no key:
 
 - `open <app>` opens an installed app by its name
@@ -18,10 +27,15 @@ Local commands, no model, no key:
 Every action is followed by a fresh read of the screen. The result says **Done** only
 when the screen actually changed, and says so plainly when it did not.
 
-Anything else needs a model. With no key set, the app says that in one line and stops.
+Anything else needs the model. With no key set, the app says that in one line and stops.
 It does not start a task it cannot finish.
 
-Not built yet: the key screen, the provider layer, the loop, voice in and voice out.
+Providers: Google AI Studio (Gemini), NVIDIA's developer API, and any OpenAI-compatible
+endpoint. Same privacy line shown once per provider, before anything leaves the phone.
+Budget: 100 model calls a day, and never more than one every four seconds.
+
+Not built yet: voice in and voice out. Every answer is on screen; the microphone comes
+next.
 
 ## Get the APK onto the phone
 
