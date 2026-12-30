@@ -33,6 +33,13 @@
     <string name="provider_added">Added %1$s.</string>
     <string name="provider_limit">That is %1$d providers, the most this keeps. Remove one first.</string>
 
+    <string name="device_title">This phone</string>
+    <string name="device_tier">Offline it could run %1$s, a %2$d MB download</string>
+    <string name="device_can">It can: %1$s.</string>
+    <string name="device_cannot">It cannot: %1$s.</string>
+    <string name="device_licence">Licence: %1$s. You will see it before any download starts.</string>
+    <string name="device_app_size">The model is a download, not part of the app. The app itself is about 1 MB today; the offline engine will add about 3 MB.</string>
+
     <string name="command_hint">Type a command, for example: open WhatsApp</string>
     <string name="run">Do it</string>
     <string name="yes">Yes</string>
