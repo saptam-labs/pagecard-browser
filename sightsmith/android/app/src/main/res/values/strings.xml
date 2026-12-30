@@ -7,11 +7,21 @@
 
     <string name="tagline">Tell me what to do on this phone and I will do it, then tell you what happened.</string>
     <string name="enable_service">Turn on screen access</string>
-    <string name="service_on">I can see the screen. Say or type a command.</string>
+    <string name="service_on">I can see the screen.</string>
     <string name="service_off">Screen access is off. Turn it on in Accessibility and come back.</string>
+
+    <string name="key_title">One thing first: a key</string>
+    <string name="free_keys">Free keys come from Google AI Studio (aistudio.google.com/apikey), NVIDIA (build.nvidia.com), OpenRouter (openrouter.ai/keys) or Groq (console.groq.com). One key is enough. Without one, the commands below that work offline still work.</string>
+    <string name="key_hint">Paste the key here</string>
+    <string name="save_key">Save key</string>
+    <string name="key_saved">A key is saved for %1$s.</string>
+    <string name="key_missing">No key yet. Local commands work; anything that needs the model will say so and stop.</string>
+
     <string name="command_hint">Type a command, for example: open WhatsApp</string>
     <string name="run">Do it</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
     <string name="needs_service">Turn on screen access first: Settings, Accessibility, Downloaded apps, Sightsmith.</string>
-    <string name="needs_model">That one needs the model, and no key is set. The key step is not built yet.</string>
+    <string name="needs_model">That one needs the model, and no key is saved. Add a key above; the offline commands still work.</string>
     <string name="local_help">These work with no key and no network: open an app, click a name on screen, type, scroll down or up, press back, home or recents, wait 2.</string>
 </resources>
