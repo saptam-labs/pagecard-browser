@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sightsmith</string>
+    <string name="service_label">Sightsmith</string>
+    <string name="service_summary">Reads the screen and taps for you while you ask it to.</string>
+    <string name="service_description">Sightsmith reads what is on screen and taps, types and scrolls for you. It only reads the screen while you have asked it to do something, and it never touches banking, password or payment screens.</string>
+
+    <string name="tagline">Tell me what to do on this phone and I will do it, then tell you what happened.</string>
+    <string name="enable_service">Turn on screen access</string>
+    <string name="service_on">I can see the screen.</string>
+    <string name="service_off">Screen access is off. Turn it on in Accessibility and come back.</string>
+
+    <string name="providers_title">Providers</string>
+    <string name="providers_blurb">Your list, up to 25. A known name or your own server: the app does not care which. What leaves the phone is your command, the app you are in, a digest of the screen and the labels of its controls. Not the window title, not what you typed into a field, never a screenshot.</string>
+    <string name="providers_count">%1$d of %2$d</string>
+    <string name="use">Use</string>
+    <string name="in_use">In use</string>
+    <string name="remove">Remove</string>
+    <string name="using_provider">Using %1$s.</string>
+    <string name="provider_removed">Removed %1$s.</string>
+    <string name="selected_provider">Key for %1$s</string>
+    <string name="no_provider_selected">No provider selected. Add one below.</string>
+    <string name="key_hint">Paste the key here</string>
+    <string name="model_hint">Model name</string>
+    <string name="save_key">Save key</string>
+    <string name="key_saved">A key is saved for %1$s.</string>
+    <string name="key_missing">No key saved yet. Local commands work; anything that needs the model will say so and stop.</string>
+    <string name="add_provider">Add a provider</string>
+    <string name="add_label_hint">Name, for example My server</string>
+    <string name="add_base_hint">Base URL, for example https://api.groq.com/openai/v1</string>
+    <string name="add_button">Add to the list</string>
+    <string name="add_needs_name_and_url">A provider needs a name and a base URL.</string>
+    <string name="provider_added">Added %1$s.</string>
+    <string name="provider_limit">That is %1$d providers, the most this keeps. Remove one first.</string>
+
+    <string name="command_hint">Type a command, for example: open WhatsApp</string>
+    <string name="run">Do it</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="needs_service">Turn on screen access first: Settings, Accessibility, Downloaded apps, Sightsmith.</string>
+    <string name="needs_model">That one needs the model, and the selected provider has no key. Add one above; the offline commands still work.</string>
+    <string name="local_help">These work with no key and no network: open an app, click a name on screen, type, scroll down or up, press back, home or recents, wait 2.</string>
+</resources>
