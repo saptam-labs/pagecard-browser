@@ -181,6 +181,16 @@ class MainActivity : Activity() {
         return view
     }
 
+    /** A quiet action for list rows: text, no chrome, so the rows stay calm. */
+    private fun link(label: String, onTap: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        typeface = body
+        textSize = 15f
+        setTextColor(accent())
+        setPadding(dp(10), dp(6), dp(6), dp(6))
+        setOnClickListener { onTap() }
+    }
+
     private fun pill(label: String, onTap: () -> Unit): Button = Button(this).apply {
         text = label
         typeface = body
@@ -335,14 +345,17 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             names.addView(text(entry.label, 17f, Color.WHITE))
-            names.addView(text(entry.baseUrl, 12f, Color.parseColor("#99FFFFFF")))
+            names.addView(text(entry.baseUrl, 12f, Color.parseColor("#99FFFFFF")).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             row.addView(names)
-            row.addView(pill(if (settings.activeId() == entry.id) getString(R.string.in_use) else getString(R.string.use)) {
+            row.addView(link(if (settings.activeId() == entry.id) getString(R.string.in_use) else getString(R.string.use)) {
                 settings.setActive(entry.id)
                 refreshProviders()
                 show(getString(R.string.using_provider, entry.label))
             })
-            row.addView(pill(getString(R.string.remove)) {
+            row.addView(link(getString(R.string.remove)) {
                 settings.remove(entry.id)
                 refreshProviders()
                 show(getString(R.string.provider_removed, entry.label))

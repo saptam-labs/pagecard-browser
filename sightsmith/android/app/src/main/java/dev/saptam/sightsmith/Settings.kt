@@ -42,6 +42,8 @@ class Settings(context: Context) {
         if (raw == null) {
             val seeded = PRESETS
             save(seeded)
+            // First run: one of them is in use, so the screen does not open on nothing.
+            if (activeId().isEmpty()) setActive(seeded.first().id)
             return seeded
         }
         return try {
