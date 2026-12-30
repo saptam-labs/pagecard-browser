@@ -46,13 +46,33 @@ class Runner(private val service: SightsmithService) {
         if (problem != null) return Outcome("failed", problem)
 
         if (action.type in Actions.NO_CLAIM) return Outcome("unchecked", "no screen claim")
-        SystemClock.sleep(SETTLE_MS)
-        val after = service.snapshot()
+        val after = settle(before)
         return if (after.digest != before.digest) {
             Outcome("verified", "the screen changed")
         } else {
             Outcome("unchanged", "nothing on screen changed")
         }
+    }
+
+    /**
+     * Wait until the screen stops moving, rather than for a fixed time.
+     *
+     * A screen that is still animating when it is read produces a false "unchanged", so
+     * the digest is polled until it holds still twice in a row, with a hard ceiling so a
+     * blinking cursor cannot hold the run up.
+     */
+    private fun settle(before: Snapshot): Snapshot {
+        var last = service.snapshot()
+        var stable = 0
+        val deadline = SystemClock.uptimeMillis() + SETTLE_MAX_MS
+        while (SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(SETTLE_STEP_MS)
+            val now = service.snapshot()
+            stable = if (now.digest == last.digest) stable + 1 else 0
+            last = now
+            if (stable >= 1) break
+        }
+        return last
     }
 
     /**
@@ -180,7 +200,8 @@ class Runner(private val service: SightsmithService) {
     }
 
     companion object {
-        private const val SETTLE_MS = 400L
+        private const val SETTLE_STEP_MS = 140L
+        private const val SETTLE_MAX_MS = 2500L
 
         private val BLOCKED_WORDS = listOf(
             "1password", "bitwarden", "keepass", "dashlane", "nordpass", "proton pass",
