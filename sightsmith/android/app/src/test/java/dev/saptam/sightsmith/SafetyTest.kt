@@ -64,3 +64,22 @@ class SafetyTest {
         assertEquals("this screen looks like a credential or payment screen", decision.reason)
     }
 }
+
+class SafetyNormalisationTest {
+
+    @Test
+    fun aZeroWidthSpaceDoesNotWalkPastTheGate() {
+        val sneaky = "de\u200Blete"
+        val decision = Safety.check(
+            Action(Actions.CLICK, target = Target(kind = "element", name = sneaky)),
+            "com.whatsapp", "Chat"
+        )
+        assertTrue(decision.needsConfirm)
+    }
+
+    @Test
+    fun normaliseLeavesOrdinaryTextAlone() {
+        assertEquals("delete", Safety.normalise("Delete"))
+        assertEquals("भेजें", Safety.normalise("भेजें"))
+    }
+}
