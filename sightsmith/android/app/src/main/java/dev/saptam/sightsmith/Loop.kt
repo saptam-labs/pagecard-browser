@@ -54,7 +54,7 @@ class Loop(
             if (gap in 1 until Settings.MIN_GAP_MS) Thread.sleep(Settings.MIN_GAP_MS - gap)
 
             val reply = try {
-                val text = provider.complete(SYSTEM, prompt(task, screen, history))
+                val text = provider.complete(systemPrompt(), prompt(task, screen, history))
                 settings.recordCall()
                 settings.markCallNow()
                 Replies.parse(text)
@@ -121,6 +121,17 @@ class Loop(
         } else {
             lines.forEach { appendLine(it) }
         }
+    }
+
+    /**
+     * The rules come from assets/system-prompt.txt so they can be edited without
+     * touching code. If the file is missing or unreadable, the built-in text is used.
+     */
+    private fun systemPrompt(): String = try {
+        service.assets.open("system-prompt.txt").bufferedReader().use { it.readText() }.trim()
+            .ifBlank { SYSTEM }
+    } catch (exc: Exception) {
+        SYSTEM
     }
 
     companion object {
