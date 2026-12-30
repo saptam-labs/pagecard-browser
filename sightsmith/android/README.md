@@ -12,7 +12,12 @@ is sent to that one provider and nowhere else. **Local commands run with no key 
 
 With a key, a spoken-or-typed request becomes a task: the app reads the screen, asks the
 chosen provider for one step, checks the step, does it, reads the screen again and says
-what actually changed. It stops after eight steps, stops if the same step runs three
+what actually changed.
+
+What leaves the phone: the command, the app package you are in, a digest of the screen
+and the labels of the controls on it. Not the window title, not what you typed into a
+field, and never a screenshot. The key is sealed in the Android Keystore and is only
+ever sent to the provider it belongs to. It stops after eight steps, stops if the same step runs three
 times, and stops for a yes before anything that deletes, pays or sends.
 
 Local commands, no model, no key:
