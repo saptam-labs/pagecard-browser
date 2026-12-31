@@ -40,6 +40,19 @@
     <string name="device_licence">Licence: %1$s. You will see it before any download starts.</string>
     <string name="device_app_size">The model is a download, not part of the app. The app itself is about 1 MB today; the offline engine will add about 3 MB.</string>
 
+    <string name="model_read_licence">Read the licence</string>
+    <string name="model_licence_title">Licence: %1$s</string>
+    <string name="model_licence_body">%1$s is released under %2$s. It is downloaded from %3$s when you say so, and it runs on this phone only. Nothing is sent anywhere while it runs offline. If you accept, the download is about %4$d MB.</string>
+    <string name="model_licence_yes">I have read it, download later</string>
+    <string name="model_download">Download %1$s (%2$d MB)</string>
+    <string name="model_downloading">Downloading: %1$d of %2$d MB</string>
+    <string name="model_download_failed">That download did not finish. Nothing was installed. Check the connection and try again.</string>
+    <string name="model_ready">On this phone: %1$s</string>
+    <string name="model_measure">Measure how fast it runs</string>
+    <string name="model_measuring">Measuring, one short answer…</string>
+    <string name="model_step_down">Too slow here, so I am stepping down to %1$s (%2$d MB). That is the honest choice: a smaller model that keeps up beats a bigger one that stutters.</string>
+    <string name="model_no_engine">This build has no offline engine in it yet, so there is nothing to measure. The model and the licence flow are ready; the engine comes next.</string>
+
     <string name="command_hint">Type a command, for example: open WhatsApp</string>
     <string name="run">Do it</string>
     <string name="yes">Yes</string>
