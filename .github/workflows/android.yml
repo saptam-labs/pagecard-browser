@@ -34,7 +34,8 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1); fi
-          yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk-install.log 2>&1 || tail -20 /tmp/sdk-install.log
+          # The model runner is native, so the NDK and CMake come along too.
+          yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1" > /tmp/sdk-install.log 2>&1 || tail -20 /tmp/sdk-install.log
           tail -5 /tmp/sdk-install.log || true
 
       - name: Show the toolchain
@@ -58,8 +59,10 @@ jobs:
           fi
           tail -20 /tmp/gradle.log
 
-      - name: Show the APK size
-        run: ls -lh sightsmith/android/app/build/outputs/apk/debug/
+      - name: Show the APK size and the native library
+        run: |
+          ls -lh sightsmith/android/app/build/outputs/apk/debug/
+          find sightsmith/android/app/build -name 'libsightsmith_llama.so' -exec ls -lh {} \;
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4
