@@ -27,23 +27,26 @@ object Backdrop {
         val h = (height / 8).coerceIn(64, 960)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.parseColor("#080A0F"))
+        canvas.drawColor(Color.parseColor("#050506"))
 
         // two glows, one cool and one from the system accent
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        // Black base, with the accent only as a faint bloom so the glass has something
+        // to sit on. Nothing here is a blue wash.
+        val bloom = Color.argb(60, Color.red(accent), Color.green(accent), Color.blue(accent))
         paint.shader = RadialGradient(
-            w * 0.18f, h * 0.12f, w * 0.95f, accent, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            w * 0.18f, h * 0.10f, w * 0.9f, bloom, Color.TRANSPARENT, Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = RadialGradient(
-            w * 0.92f, h * 0.86f, w * 1.0f,
-            Color.parseColor("#2F5C8A"), Color.TRANSPARENT, Shader.TileMode.CLAMP
+            w * 0.95f, h * 0.9f, w * 1.0f,
+            Color.parseColor("#1A1A1E"), Color.TRANSPARENT, Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
 
         // a fine dot lattice, the texture that makes it look printed rather than washed
         val dot = Paint(Paint.ANTI_ALIAS_FLAG)
-        dot.color = Color.parseColor("#22FFFFFF")
+        dot.color = Color.parseColor("#26FFFFFF")
         val step = (w / 26f).coerceAtLeast(4f)
         var y = 0f
         var row = 0

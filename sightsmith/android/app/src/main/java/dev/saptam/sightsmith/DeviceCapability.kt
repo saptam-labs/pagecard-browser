@@ -126,6 +126,14 @@ object OfflineTiers {
     fun forDevice(ramMb: Int): OfflineTier =
         TIERS.first { ramMb >= it.minRamMb }
 
+    /** The next smaller model, for when the phone measures slower than its specs said. */
+    fun nextBelow(tier: OfflineTier): OfflineTier? {
+        val index = TIERS.indexOfFirst { it.model.repo == tier.model.repo }
+        return if (index >= 0) TIERS.getOrNull(index + 1) else null
+    }
+
+    fun byRepo(repo: String): OfflineTier? = TIERS.firstOrNull { it.model.repo == repo }
+
     /** The model fits only if it fits twice: the file, plus room to work. */
     fun fits(freeStorageMb: Int, model: OfflineModel): Boolean =
         freeStorageMb > model.sizeMb * 2

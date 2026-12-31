@@ -59,6 +59,10 @@ class MainActivity : Activity() {
     private lateinit var addBase: EditText
     private lateinit var addModel: EditText
     private lateinit var addKey: EditText
+    private lateinit var modelState: TextView
+    private lateinit var modelButton: Button
+    private lateinit var store: ModelStore
+    private var tier: OfflineTier? = null
     private lateinit var display: Typeface
     private lateinit var body: Typeface
     private var pulse: ObjectAnimator? = null
@@ -66,12 +70,14 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
+        store = ModelStore(this)
         // Bundled, not downloaded: one display face for the title, one for reading.
         display = Typeface.createFromAsset(assets, "display.ttf")
         body = Typeface.createFromAsset(assets, "reading.ttf")
         goEdgeToEdge()
         setContentView(build())
         refreshProviders()
+        refreshModel()
     }
 
     override fun onResume() {
@@ -305,6 +311,7 @@ class MainActivity : Activity() {
         device.addView(text(getString(R.string.device_title), 26f, Color.WHITE, big = true))
         val capability = DeviceCapability.read(this)
         val tier = OfflineTiers.forDevice(capability.totalRamMb)
+        this.tier = tier
         device.addView(text(capability.summary(), 13f, Color.parseColor("#CCFFFFFF")).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
@@ -329,6 +336,10 @@ class MainActivity : Activity() {
             )
         )
         device.addView(text(getString(R.string.device_app_size), 12f, Color.parseColor("#99FFFFFF")))
+        modelState = text("", 13f, Color.parseColor("#CCFFFFFF")).apply { setPadding(0, dp(10), 0, dp(4)) }
+        device.addView(modelState)
+        modelButton = pill("") { onModelButton() }
+        device.addView(modelButton)
         column.addView(device)
 
         // ---- the command
@@ -359,6 +370,155 @@ class MainActivity : Activity() {
             )
         )
         return root
+    }
+
+    /**
+     * The model flow: scan, recommend, read the licence, say yes, download, measure, and
+     * step down if the phone is slower than its specifications suggested.
+     */
+    private fun refreshModel() {
+        val chosen = tier ?: return
+        val model = chosen.model
+        val ready = store.isReady(model)
+        when {
+            ready -> {
+                val measured = store.measuredTokensPerSecond
+                modelState.text = if (measured > 0) {
+                    getString(R.string.model_ready, model.name) + " " +
+                        Benchmark.Result(measured, "measured").sentence()
+                } else {
+                    getString(R.string.model_ready, model.name)
+                }
+                modelButton.text = getString(R.string.model_measure)
+                modelButton.isEnabled = true
+            }
+            !store.licenceAccepted(model.repo) -> {
+                modelState.text = getString(
+                    R.string.device_tier, model.name, model.sizeMb
+                )
+                modelButton.text = getString(R.string.model_read_licence)
+                modelButton.isEnabled = true
+            }
+            else -> {
+                modelState.text = getString(
+                    R.string.device_tier, model.name, model.sizeMb
+                )
+                modelButton.text = getString(R.string.model_download, model.name, model.sizeMb)
+                modelButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun onModelButton() {
+        val chosen = tier ?: return
+        val model = chosen.model
+        if (store.isReady(model)) {
+            measure(model)
+            return
+        }
+        if (!store.licenceAccepted(model.repo)) {
+            askLicence(model)
+            return
+        }
+        download(model)
+    }
+
+    private fun askLicence(model: OfflineModel) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.model_licence_title, model.licence))
+            .setMessage(
+                getString(
+                    R.string.model_licence_body,
+                    model.name, model.licence, model.repo, model.sizeMb
+                )
+            )
+            .setPositiveButton(getString(R.string.model_licence_yes)) { _, _ ->
+                store.acceptLicence(model.repo)
+                refreshModel()
+            }
+            .setNegativeButton(getString(R.string.no)) { _, _ -> }
+            .show()
+    }
+
+    private fun download(model: OfflineModel) {
+        if (!store.prepare()) {
+            show(getString(R.string.model_download_failed))
+            return
+        }
+        val freeMb = DeviceCapability.read(this).freeStorageMb
+        if (!OfflineTiers.fits(freeMb, model)) {
+            show(OfflineTiers.storageLine(freeMb, model))
+            return
+        }
+        modelButton.isEnabled = false
+        modelState.text = getString(R.string.model_downloading, 0, model.sizeMb)
+        Thread {
+            val ok = ModelDownloader.download(
+                url = store.downloadUrl(model),
+                target = store.fileFor(model),
+                part = store.partFile(model),
+                expectedMb = model.sizeMb,
+                onProgress = { done, total ->
+                    runOnUiThread {
+                        modelState.text = getString(R.string.model_downloading, done, total)
+                    }
+                }
+            )
+            runOnUiThread {
+                if (ok) {
+                    store.chosenRepo = model.repo
+                    modelButton.isEnabled = true
+                    measure(model)
+                } else {
+                    modelState.text = getString(R.string.model_download_failed)
+                    modelButton.isEnabled = true
+                }
+            }
+        }.start()
+    }
+
+    private fun measure(model: OfflineModel) {
+        if (!LlamaCppEngine.available) {
+            modelState.text = getString(R.string.model_no_engine)
+            return
+        }
+        modelButton.isEnabled = false
+        modelState.text = getString(R.string.model_measuring)
+        Thread {
+            val engine = LlamaCppEngine()
+            val result = try {
+                if (engine.load(store.fileFor(model).absolutePath)) {
+                    Benchmark.run(engine)
+                } else {
+                    null
+                }
+            } finally {
+                engine.close()
+            }
+            runOnUiThread {
+                modelButton.isEnabled = true
+                if (result == null) {
+                    modelState.text = getString(R.string.model_no_engine)
+                    return@runOnUiThread
+                }
+                store.measuredTokensPerSecond = result.tokensPerSecond
+                val smaller = OfflineTiers.nextBelow(tier ?: return@runOnUiThread)
+                if (result.verdict == "too_slow" && smaller != null) {
+                    // Step down: keep the file until the smaller one is downloaded, but
+                    // stop recommending a model this phone cannot keep up with.
+                    store.fileFor(model).delete()
+                    store.measuredTokensPerSecond = 0.0
+                    tier = smaller
+                    modelState.text = getString(
+                        R.string.model_step_down, smaller.model.name, smaller.model.sizeMb
+                    )
+                    refreshModel()
+                } else {
+                    modelState.text = getString(R.string.model_ready, model.name) + " " +
+                        result.sentence()
+                }
+            }
+        }.start()
     }
 
     private fun refreshProviders() {
