@@ -3,11 +3,18 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Speech in: the phone's own recogniser listens when the person presses Speak. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Lets the app find installed apps by name for the "open <app>" command. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Android 11+ hides the speech service unless it is named here. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 
