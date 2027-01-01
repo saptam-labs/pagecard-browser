@@ -5,6 +5,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /**
@@ -47,6 +48,7 @@ class BundledFilesTest {
  * missing, this is where the crash would show up instead of on the person's phone.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FirstScreenTest {
 
     @Test
