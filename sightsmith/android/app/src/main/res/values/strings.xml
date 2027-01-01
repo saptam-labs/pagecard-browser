@@ -55,6 +55,10 @@
 
     <string name="command_hint">Type a command, for example: open WhatsApp</string>
     <string name="run">Do it</string>
+    <string name="speak">Speak</string>
+    <string name="listening">Listening. Say the command.</string>
+    <string name="no_recogniser">This phone has no speech recogniser. Type the command instead.</string>
+    <string name="no_microphone">Without the microphone I cannot listen. You can type it instead.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="needs_service">Turn on screen access first: Settings, Accessibility, Downloaded apps, Sightsmith.</string>
