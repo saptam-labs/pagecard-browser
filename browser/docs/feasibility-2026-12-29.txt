@@ -41,7 +41,7 @@ Internshala content-writing listing
   card cut to the visible area   1,106 chars  (  ~280 tokens)
   167 interactive elements, 65 form fields
 
-Business Upturn article
+Article page
   raw HTML                     220,076 chars  (~55,000 tokens)
   full accessibility snapshot   25,956 chars  ( ~6,500 tokens)
   compact page card              6,285 chars  ( ~1,600 tokens)
