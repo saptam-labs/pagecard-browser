@@ -49,6 +49,10 @@ class MainActivity : Activity() {
     private lateinit var serviceState: TextView
     private lateinit var result: TextView
     private lateinit var input: EditText
+    private lateinit var micButton: Button
+    private lateinit var speaker: Speaker
+    private var listener: Listener? = null
+    private var answerAloud = false
     private lateinit var runButton: Button
     private lateinit var providerRows: LinearLayout
     private lateinit var providerCount: TextView
@@ -76,6 +80,8 @@ class MainActivity : Activity() {
         // the screen still opens instead of crashing on the first frame.
         display = face("display.ttf", Typeface.SERIF)
         body = face("reading.ttf", Typeface.SANS_SERIF)
+        speaker = Speaker(this).also { it.start() }
+        listener = Listener(this)
         goEdgeToEdge()
         setContentView(build())
         refreshProviders()
@@ -101,6 +107,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         pulse?.cancel()
+        speaker.close()
+        listener?.close()
         super.onDestroy()
     }
 
@@ -359,6 +367,8 @@ class MainActivity : Activity() {
             setSingleLine(false)
         }
         command.addView(input)
+        micButton = pill(getString(R.string.speak)) { onMic() }
+        command.addView(micButton)
         runButton = pill(getString(R.string.run)) { runCommand() }
         command.addView(runButton)
         result = text("", 17f, Color.WHITE).apply { setPadding(0, dp(8), 0, 0) }
@@ -618,6 +628,11 @@ class MainActivity : Activity() {
             .setInterpolator(OvershootInterpolator(1.1f)).start()
     }
 
+    private fun showAndSpeak(text: String) {
+        show(text)
+        if (answerAloud) speaker.say(text)
+    }
+
     private fun startPulse() {
         if (!motionOn()) return
         pulse?.cancel()
@@ -641,6 +656,62 @@ class MainActivity : Activity() {
             getString(R.string.service_on)
         } else {
             getString(R.string.service_off)
+        }
+    }
+
+    /**
+     * One press, one sentence. The phone's own recogniser does the listening, the words
+     * land in the same field the person would type into, and the same code runs them.
+     */
+    private fun onMic() {
+        val ears = listener ?: return
+        if (!ears.available()) {
+            show(getString(R.string.no_recogniser))
+            return
+        }
+        if (!ears.allowed()) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), MIC_CODE)
+            return
+        }
+        listen()
+    }
+
+    private fun listen() {
+        val ears = listener ?: return
+        answerAloud = true
+        show(getString(R.string.listening))
+        ears.listen(
+            onHeard = { said ->
+                runOnUiThread {
+                    input.setText(said)
+                    input.setSelection(said.length)
+                    runCommand()
+                }
+            },
+            onProblem = { line ->
+                runOnUiThread {
+                    answerAloud = false
+                    show(line)
+                }
+            },
+            onEnd = { }
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != MIC_CODE) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            listen()
+        } else {
+            answerAloud = false
+            show(getString(R.string.no_microphone))
         }
     }
 
@@ -680,7 +751,7 @@ class MainActivity : Activity() {
             val outcome = Runner(service).run(action)
             runOnUiThread {
                 stopPulse()
-                show(outcome.sentence(action))
+                showAndSpeak(outcome.sentence(action))
                 runButton.isEnabled = true
             }
         }.start()
@@ -712,7 +783,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 stopPulse()
-                show(
+                showAndSpeak(
                     buildString {
                         append(if (outcome.ok) "Done: " else "Not done: ")
                         append(outcome.message)
@@ -727,10 +798,15 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** A spoken yes comes with the voice stage; until then the screen asks, and fails closed. */
+    /**
+     * A question that must be answered before anything happens. It is read out, shown on
+     * screen, and either a tap or a spoken yes moves it along. No answer means no.
+     */
     private fun ask(question: String): Boolean {
         val latch = CountDownLatch(1)
         val yes = AtomicBoolean(false)
+        speaker.say(question)
+        listenForAnswer { said -> yes.set(said); latch.countDown() }
         runOnUiThread {
             AlertDialog.Builder(this)
                 .setMessage(question)
@@ -744,6 +820,21 @@ class MainActivity : Activity() {
         }
         latch.await(60, TimeUnit.SECONDS)
         return yes.get()
+    }
+
+    /** Listens for a yes or a no while the question is on screen. Silence is a no. */
+    private fun listenForAnswer(onAnswer: (Boolean) -> Unit) {
+        val ears = listener ?: return
+        if (!ears.available() || !ears.allowed()) return
+        ears.listen(
+            onHeard = { said -> onAnswer(YesNo.yes(said)) },
+            onProblem = { },
+            onEnd = { }
+        )
+    }
+
+    private companion object {
+        const val MIC_CODE = 7311
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
