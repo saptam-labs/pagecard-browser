@@ -72,12 +72,20 @@ class MainActivity : Activity() {
         settings = Settings(this)
         store = ModelStore(this)
         // Bundled, not downloaded: one display face for the title, one for reading.
-        display = Typeface.createFromAsset(assets, "display.ttf")
-        body = Typeface.createFromAsset(assets, "reading.ttf")
+        // If the files are ever missing from the build, the system faces take over and
+        // the screen still opens instead of crashing on the first frame.
+        display = face("display.ttf", Typeface.SERIF)
+        body = face("reading.ttf", Typeface.SANS_SERIF)
         goEdgeToEdge()
         setContentView(build())
         refreshProviders()
         refreshModel()
+    }
+
+    private fun face(name: String, fallback: Typeface): Typeface = try {
+        Typeface.createFromAsset(assets, name)
+    } catch (exc: Exception) {
+        fallback
     }
 
     override fun onResume() {
