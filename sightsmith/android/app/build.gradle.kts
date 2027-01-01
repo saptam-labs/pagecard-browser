@@ -50,6 +50,26 @@ android {
     }
 }
 
+// The first screen is built from files that ship inside the APK. If they are ever
+// missing, fail the build here instead of on the person's phone.
+val verifyBundledAssets by tasks.registering {
+    val assetsDir = layout.projectDirectory.dir("src/main/assets")
+    val required = listOf("display.ttf", "reading.ttf", "system-prompt.txt")
+    doLast {
+        val dir = assetsDir.asFile
+        if (!dir.isDirectory) throw GradleException("assets folder is missing: ${dir.path}")
+        val broken = required.filter { name ->
+            val file = File(dir, name)
+            !file.isFile || file.length() == 0L
+        }
+        if (broken.isNotEmpty()) {
+            throw GradleException("bundled files missing or empty: ${broken.joinToString()}")
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(verifyBundledAssets) }
+
 // No runtime dependencies on purpose. Plain Android views, no AndroidX, no Compose:
 // the download stays small, which is the whole point of the APK.
 dependencies {
