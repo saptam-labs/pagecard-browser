@@ -51,10 +51,16 @@ jobs:
         run: |
           set -o pipefail
           if ! gradle --no-daemon testDebugUnitTest assembleDebug > /tmp/gradle.log 2>&1; then
-            echo "----- gradle output, first 80 lines -----"
-            head -80 /tmp/gradle.log
-            echo "----- the failure -----"
-            grep -n -A20 -i "what went wrong\|error:\|e: " /tmp/gradle.log | head -60
+            echo "----- the end of the log, where the reason is -----"
+            tail -70 /tmp/gradle.log
+            echo "----- failures and errors -----"
+            grep -n -i -E "FAILED|what went wrong|^e: |error:" /tmp/gradle.log | head -40
+            echo "----- unit test results -----"
+            find app/build/test-results -name '*.xml' 2>/dev/null | while read -r f; do
+              echo "== $f"
+              grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" | head -1
+              grep -o '<failure[^>]*message="[^"]*"' "$f" | head -3
+            done
             exit 1
           fi
           tail -20 /tmp/gradle.log
