@@ -16,7 +16,12 @@ class VoiceTest {
 
     @Test
     fun invisibleCharactersDoNotSurvive() {
-        assertEquals("open Settings", Spoken.clean("open\u200BSettings\uFEFF"))
+        // A recogniser can slip zero-width characters in. They are removed, and the
+        // characters around them are left exactly as they were.
+        val cleaned = Spoken.clean("open\u200BSettings\uFEFF")
+        assertFalse("zero width space survived", cleaned.contains('\u200B'))
+        assertFalse("byte order mark survived", cleaned.contains('\uFEFF'))
+        assertEquals("openSettings", cleaned)
     }
 
     @Test
