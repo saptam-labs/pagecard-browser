@@ -55,6 +55,14 @@
 
     <string name="command_hint">Type a command, for example: open WhatsApp</string>
     <string name="run">Do it</string>
+    <string name="mode_title">Which model answers</string>
+    <string name="mode_online">Online</string>
+    <string name="mode_offline">Offline</string>
+    <string name="mode_automatic">Automatic</string>
+    <string name="mode_online_line">Answers come from the provider you set up, over the network.</string>
+    <string name="mode_offline_line">Answers come from the model on this phone. Nothing is sent anywhere.</string>
+    <string name="mode_automatic_line">The phone answers when it can run the model fast enough; the network answers when it cannot.</string>
+    <string name="mode_set">Answers set to %1$s.</string>
     <string name="speak">Speak</string>
     <string name="listening">Listening. Say the command.</string>
     <string name="no_recogniser">This phone has no speech recogniser. Type the command instead.</string>
