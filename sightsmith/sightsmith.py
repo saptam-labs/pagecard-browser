@@ -51,6 +51,8 @@ import struct
 import sys
 import time
 import urllib.error
+import socket
+import ssl
 import urllib.request
 import zlib
 
@@ -1009,7 +1011,20 @@ class Provider(object):
             pass
         return "HTTP %d from %s%s: %s" % (code, name, " (%s)" % status if status else "", message)
 
-    def post(self, url, payload, headers, timeout=90, attempts=3):
+    def _stage_message(self, url, reason):
+        """Name the stage that failed: resolution, connect, TLS, or the reply."""
+        host = url.split("//")[-1].split("/")[0] if "//" in url else url
+        if isinstance(reason, socket.gaierror):
+            return "Could not resolve the host in %s. Check the address and the connection." % host
+        if isinstance(reason, ConnectionRefusedError):
+            return "The connection to %s was refused: nothing is listening there." % host
+        if isinstance(reason, ssl.SSLError):
+            return "The secure connection to %s failed (%s)." % (host, reason)
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            return "%s accepted the connection and then did not reply within 45 seconds, twice." % host
+        return "The request to %s failed: %s" % (host, reason)
+
+    def post(self, url, payload, headers, timeout=45, attempts=3):
         data = json.dumps(payload).encode("utf-8")
         if self.show_payload:
             print("request to %s: %s" % (url, json.dumps(_redact_payload(payload))[:2000]))
@@ -1030,9 +1045,9 @@ class Provider(object):
                         continue
                 raise ProviderError(last)
             except urllib.error.URLError as exc:
-                last = "%s is unreachable: %s" % (self.name, exc.reason)
-                if attempt + 1 < attempts:
-                    self.sleep(min(2 ** attempt * 2, 20))
+                last = self._stage_message(url, exc.reason)
+                if attempt + 1 < min(attempts, 2):
+                    self.sleep(0.4)
                     continue
                 raise ProviderError(last)
         raise ProviderError(last or "%s failed" % self.name)

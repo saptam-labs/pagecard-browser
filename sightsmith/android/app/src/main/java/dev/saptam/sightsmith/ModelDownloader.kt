@@ -25,7 +25,7 @@ object ModelDownloader {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20000
+                connectTimeout = 15000
                 readTimeout = 30000
                 instanceFollowRedirects = true
                 setRequestProperty("accept", "*/*")

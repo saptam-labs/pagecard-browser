@@ -134,8 +134,8 @@ internal object Http {
             try {
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 60000
+                    connectTimeout = 15000
+                    readTimeout = 30000
                     doOutput = true
                     setRequestProperty("content-type", "application/json")
                     for ((key, value) in headers) setRequestProperty(key, value)
@@ -154,9 +154,9 @@ internal object Http {
             } catch (exc: ProviderError) {
                 throw exc
             } catch (exc: Exception) {
-                last = "$provider is unreachable: ${exc.message ?: exc.javaClass.simpleName}"
-                if (attempt < attempts) {
-                    Thread.sleep(2000L * attempt)
+                last = stageMessage(exc, url, provider)
+                if (attempt < minOf(attempts, 2)) {
+                    Thread.sleep(400L)
                     continue
                 }
                 throw ProviderError(last)
@@ -165,6 +165,18 @@ internal object Http {
             }
         }
         throw ProviderError(last)
+    }
+
+    /** Name the stage that failed: resolution, connect, TLS, or waiting for the reply. */
+    private fun stageMessage(exc: Exception, url: String, provider: String): String {
+        val host = try { java.net.URI(url).host ?: url } catch (_: Exception) { url }
+        return when (exc) {
+            is java.net.UnknownHostException -> "Could not resolve the host in $host. Check the address and the connection."
+            is java.net.ConnectException -> "The connection to $host was refused: nothing is listening there."
+            is javax.net.ssl.SSLException -> "The secure connection to $host failed (${exc.message ?: "TLS error"})."
+            is java.net.SocketTimeoutException -> "$host accepted the connection and then did not reply within 30 seconds, twice."
+            else -> "The request to $host failed: ${exc.message ?: exc.javaClass.simpleName}"
+        }
     }
 
     private fun explain(code: Int, text: String, provider: String): String {
