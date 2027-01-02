@@ -764,6 +764,13 @@ class MainActivity : Activity() {
             return
         }
 
+        // A named journey first: these need no model, no key and no network.
+        val journey = Journeys.expand(text)
+        if (journey != null) {
+            runJourney(service, journey)
+            return
+        }
+
         val action = LocalGrammar.parse(text)
         if (action != null) {
             val problem = Rules.check(action)
@@ -800,6 +807,21 @@ class MainActivity : Activity() {
             return
         }
         runTask(service, text, online, choice)
+    }
+
+    /** Journeys are short and local: alarm, timer, and whatever else earns its place. */
+    private fun runJourney(service: SightsmithService, steps: List<Action>) {
+        runButton.isEnabled = false
+        show("Working: ${steps.joinToString(", ") { it.describe() }}")
+        startPulse()
+        Thread {
+            val done = steps.map { step -> step to Runner(service).run(step) }
+            runOnUiThread {
+                stopPulse()
+                showAndSpeak(done.joinToString("\n") { (step, outcome) -> outcome.sentence(step) })
+                runButton.isEnabled = true
+            }
+        }.start()
     }
 
     /** The same loop, with the phone's own model behind it. */
