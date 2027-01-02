@@ -21,11 +21,19 @@ object Actions {
     const val HOME = "home"
     const val RECENTS = "recents"
     const val SCREENSHOT = "screenshot"
+    const val INTENT = "intent"
 
-    val ALL = listOf(CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, DONE, STOP, BACK, HOME, RECENTS, SCREENSHOT)
+    /** The only two intents Sightsmith sends: an alarm and a timer. Nothing else. */
+    const val SET_ALARM = "android.intent.action.SET_ALARM"
+    const val SET_TIMER = "android.intent.action.SET_TIMER"
+    val INTENTS = setOf(SET_ALARM, SET_TIMER)
+
+    val ALL = listOf(
+        CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, DONE, STOP, BACK, HOME, RECENTS, SCREENSHOT, INTENT
+    )
 
     /** Actions that run with no key, no network and no model. */
-    val LOCAL = setOf(CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, STOP, BACK, HOME, RECENTS)
+    val LOCAL = setOf(CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, STOP, BACK, HOME, RECENTS, INTENT)
 
     /** Actions that make no claim about what changed on screen. */
     val NO_CLAIM = setOf(WAIT, STOP, DONE, SCREENSHOT)
@@ -84,6 +92,7 @@ data class Action(
         Actions.BACK -> "go back"
         Actions.HOME -> "go home"
         Actions.RECENTS -> "open recents"
+        Actions.INTENT -> summary.ifBlank { "use ${target?.title.orEmpty()}" }
         else -> type
     }
 }
@@ -96,6 +105,10 @@ object Rules {
     fun check(action: Action, screenWidth: Int = -1, screenHeight: Int = -1): String? {
         if (action.type !in Actions.ALL) return "unknown action \"${action.type}\""
         when (action.type) {
+            Actions.INTENT -> {
+                if (action.combo !in Actions.INTENTS) return "that is not an intent Sightsmith sends"
+                if (action.text.length > 200) return "the intent details are too long"
+            }
             Actions.CLICK -> {
                 val target = action.target ?: return "a click needs a target"
                 if (target.kind !in TARGET_KINDS) return "a target must be an element, a window or a point"
