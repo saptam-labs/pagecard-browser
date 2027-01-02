@@ -22,6 +22,7 @@ object Actions {
     const val RECENTS = "recents"
     const val SCREENSHOT = "screenshot"
     const val INTENT = "intent"
+    const val LOCK = "lock"
 
     /** The only two intents Sightsmith sends: an alarm and a timer. Nothing else. */
     const val SET_ALARM = "android.intent.action.SET_ALARM"
@@ -29,14 +30,15 @@ object Actions {
     val INTENTS = setOf(SET_ALARM, SET_TIMER)
 
     val ALL = listOf(
-        CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, DONE, STOP, BACK, HOME, RECENTS, SCREENSHOT, INTENT
+        CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, DONE, STOP, BACK, HOME, RECENTS, SCREENSHOT, INTENT,
+        LOCK
     )
 
     /** Actions that run with no key, no network and no model. */
-    val LOCAL = setOf(CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, STOP, BACK, HOME, RECENTS, INTENT)
+    val LOCAL = setOf(CLICK, TYPE, KEY, SCROLL, OPEN, WAIT, STOP, BACK, HOME, RECENTS, INTENT, LOCK)
 
     /** Actions that make no claim about what changed on screen. */
-    val NO_CLAIM = setOf(WAIT, STOP, DONE, SCREENSHOT)
+    val NO_CLAIM = setOf(WAIT, STOP, DONE, SCREENSHOT, LOCK)
 
     /** Keys Android will let an accessibility service press without root. */
     val KEYS = setOf("back", "home", "recents")
@@ -93,6 +95,7 @@ data class Action(
         Actions.HOME -> "go home"
         Actions.RECENTS -> "open recents"
         Actions.INTENT -> summary.ifBlank { "use ${target?.title.orEmpty()}" }
+        Actions.LOCK -> "lock the screen"
         else -> type
     }
 }
