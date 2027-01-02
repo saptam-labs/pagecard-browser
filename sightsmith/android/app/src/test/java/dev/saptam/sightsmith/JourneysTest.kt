@@ -60,6 +60,17 @@ class JourneysTest {
     }
 
     @Test
+    fun lockingIsOneStepWithNothingToGrant() {
+        for (said in listOf("lock the screen", "lock my phone", "screen off", "turn off the screen")) {
+            val steps = Journeys.expand(said)
+            assertNotNull(said, steps)
+            assertEquals(Actions.LOCK, steps!![0].type)
+            assertNull(Rules.check(steps[0]))
+        }
+        assertNull(Journeys.expand("lock the door"))
+    }
+
+    @Test
     fun onlyTheTwoIntentsAreAllowed() {
         val alarm = Journeys.expand("set an alarm for 7:30")!!
         assertNull(Rules.check(alarm[0]))
