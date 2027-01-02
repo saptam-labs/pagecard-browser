@@ -97,6 +97,7 @@ class Runner(private val service: SightsmithService) {
         Actions.SCROLL -> scroll(action.dy)
         Actions.OPEN -> open(action.target?.name.orEmpty())
         Actions.INTENT -> fire(action)
+        Actions.LOCK -> lock()
         Actions.WAIT -> {
             SystemClock.sleep((action.seconds * 1000).toLong())
             null
@@ -178,6 +179,16 @@ class Runner(private val service: SightsmithService) {
      * vocabulary allows, with numeric extras, so this cannot become a way to launch
      * anything else.
      */
+    /** Locking is an accessibility global action, not a device admin. Nothing to grant. */
+    private fun lock(): String? {
+        if (Build.VERSION.SDK_INT < 28) return "this phone is too old to lock itself from here"
+        return if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) {
+            null
+        } else {
+            "the phone would not lock"
+        }
+    }
+
     private fun fire(action: Action): String? {
         if (action.combo !in Actions.INTENTS) return "refused: ${action.combo}"
         val intent = Intent(action.combo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
