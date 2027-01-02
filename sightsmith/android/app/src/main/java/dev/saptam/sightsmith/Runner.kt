@@ -96,6 +96,7 @@ class Runner(private val service: SightsmithService) {
         Actions.KEY -> press(action.combo.lowercase())
         Actions.SCROLL -> scroll(action.dy)
         Actions.OPEN -> open(action.target?.name.orEmpty())
+        Actions.INTENT -> fire(action)
         Actions.WAIT -> {
             SystemClock.sleep((action.seconds * 1000).toLong())
             null
@@ -170,6 +171,33 @@ class Runner(private val service: SightsmithService) {
             if (target.performAction(direction)) moved = true
         }
         return if (moved) null else "nothing on this screen scrolls"
+    }
+
+    /**
+     * An alarm or a timer, handed to the clock app. Only the two intents the action
+     * vocabulary allows, with numeric extras, so this cannot become a way to launch
+     * anything else.
+     */
+    private fun fire(action: Action): String? {
+        if (action.combo !in Actions.INTENTS) return "refused: ${action.combo}"
+        val intent = Intent(action.combo).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        for (pair in action.text.split("&").filter { it.contains('=') }) {
+            val key = pair.substringBefore('=').trim()
+            val value = pair.substringAfter('=').trim()
+            if (key.isEmpty()) continue
+            when {
+                value.equals("true", ignoreCase = true) -> intent.putExtra(key, true)
+                value.equals("false", ignoreCase = true) -> intent.putExtra(key, false)
+                value.toIntOrNull() != null -> intent.putExtra(key, value.toInt())
+                else -> intent.putExtra(key, value)
+            }
+        }
+        return try {
+            service.startActivity(intent)
+            null
+        } catch (exc: Exception) {
+            "the clock app would not take it"
+        }
     }
 
     private fun open(name: String): String? {
