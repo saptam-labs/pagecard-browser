@@ -53,6 +53,8 @@ class MainActivity : Activity() {
     private lateinit var speaker: Speaker
     private var listener: Listener? = null
     private var answerAloud = false
+    private lateinit var modeLine: TextView
+    private val modePills = LinkedHashMap<Mode, Button>()
     private lateinit var runButton: Button
     private lateinit var providerRows: LinearLayout
     private lateinit var providerCount: TextView
@@ -86,6 +88,7 @@ class MainActivity : Activity() {
         setContentView(build())
         refreshProviders()
         refreshModel()
+        refreshMode()
     }
 
     private fun face(name: String, fallback: Typeface): Typeface = try {
@@ -356,6 +359,24 @@ class MainActivity : Activity() {
         device.addView(modelState)
         modelButton = pill("") { onModelButton() }
         device.addView(modelButton)
+
+        // ---- which model answers
+        device.addView(text(getString(R.string.mode_title), 13f, Color.parseColor("#99FFFFFF")).apply {
+            setPadding(0, dp(14), 0, dp(4))
+        })
+        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (mode in Mode.values()) {
+            val button = pill(modeLabel(mode)) {
+                settings.setMode(mode)
+                refreshMode()
+                show(getString(R.string.mode_set, modeLabel(mode)))
+            }
+            modePills[mode] = button
+            modeRow.addView(button)
+        }
+        device.addView(modeRow)
+        modeLine = text("", 12f, Color.parseColor("#99FFFFFF")).apply { setPadding(0, dp(6), 0, 0) }
+        device.addView(modeLine)
         column.addView(device)
 
         // ---- the command
@@ -394,6 +415,25 @@ class MainActivity : Activity() {
      * The model flow: scan, recommend, read the licence, say yes, download, measure, and
      * step down if the phone is slower than its specifications suggested.
      */
+    private fun modeLabel(mode: Mode): String = when (mode) {
+        Mode.ONLINE -> getString(R.string.mode_online)
+        Mode.OFFLINE -> getString(R.string.mode_offline)
+        Mode.AUTOMATIC -> getString(R.string.mode_automatic)
+    }
+
+    /** The setting is shown as one line of plain English, not three dots and a guess. */
+    private fun refreshMode() {
+        val current = settings.mode()
+        for ((mode, button) in modePills) {
+            button.alpha = if (mode == current) 1f else 0.5f
+        }
+        modeLine.text = when (current) {
+            Mode.ONLINE -> getString(R.string.mode_online_line)
+            Mode.OFFLINE -> getString(R.string.mode_offline_line)
+            Mode.AUTOMATIC -> getString(R.string.mode_automatic_line)
+        }
+    }
+
     private fun refreshModel() {
         val chosen = tier ?: return
         val model = chosen.model
@@ -735,12 +775,86 @@ class MainActivity : Activity() {
             return
         }
 
-        val entry = settings.active()
-        if (entry == null || !settings.hasKey(entry.id)) {
-            show(getString(R.string.needs_model))
+        val mode = settings.mode()
+        val entry = settings.active()?.takeIf { settings.hasKey(it.id) }
+        val model = tier?.model?.takeIf { store.isReady(it) }
+        val measured = store.measuredTokensPerSecond
+        val choice = Router.choose(
+            mode = mode,
+            onlineLabel = entry?.label,
+            offlineLabel = model?.name,
+            reachable = true,
+            offlineUsable = measured >= Benchmark.USABLE
+        )
+        if (choice == null) {
+            show(Router.nothingToSayIt(mode))
             return
         }
-        runTask(service, text, entry)
+        if (choice.offline) {
+            runOnPhone(service, text, choice)
+            return
+        }
+        val online = entry
+        if (online == null) {
+            show(Router.nothingToSayIt(mode))
+            return
+        }
+        runTask(service, text, online, choice)
+    }
+
+    /** The same loop, with the phone's own model behind it. */
+    private fun runOnPhone(service: SightsmithService, task: String, choice: Choice) {
+        runButton.isEnabled = false
+        show("Working on it, on this phone: $task")
+        startPulse()
+        Thread {
+            val engine = LlamaCppEngine()
+            val model = tier?.model
+            val loaded = model != null && engine.load(store.fileFor(model).absolutePath)
+            val outcome = if (!loaded) {
+                Loop.Result(
+                    false,
+                    "The model on this phone would not load, and I have not claimed anything",
+                    emptyList()
+                )
+            } else {
+                try {
+                    Loop(
+                        service = service,
+                        provider = LocalProvider(engine, choice.label),
+                        settings = settings,
+                        privacySaid = { true },
+                        markPrivacySaid = { },
+                        confirm = { question -> ask(question) },
+                        say = { line -> runOnUiThread { show(line) } }
+                    ).run(task)
+                } catch (exc: Exception) {
+                    Loop.Result(
+                        false,
+                        "That stopped before it finished, and I have not claimed anything",
+                        emptyList()
+                    )
+                } finally {
+                    engine.close()
+                }
+            }
+            runOnUiThread {
+                stopPulse()
+                showAndSpeak(
+                    buildString {
+                        append(if (outcome.ok) "Done: " else "Not done: ")
+                        append(outcome.message)
+                        if (outcome.steps.isNotEmpty()) {
+                            append("\n\n")
+                            append(outcome.steps.joinToString("\n"))
+                        }
+                        append("\n\n")
+                        append(choice.marker())
+                    }
+                )
+                runButton.isEnabled = true
+            }
+        }.start()
     }
 
     private fun runLocal(service: SightsmithService, action: Action) {
@@ -757,7 +871,12 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun runTask(service: SightsmithService, task: String, entry: ProviderEntry) {
+    private fun runTask(
+        service: SightsmithService,
+        task: String,
+        entry: ProviderEntry,
+        choice: Choice
+    ) {
         runButton.isEnabled = false
         show("Working on it: $task")
         startPulse()
@@ -791,6 +910,8 @@ class MainActivity : Activity() {
                             append("\n\n")
                             append(outcome.steps.joinToString("\n"))
                         }
+                        append("\n\n")
+                        append(choice.marker())
                     }
                 )
                 runButton.isEnabled = true
