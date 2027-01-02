@@ -118,6 +118,17 @@ class Settings(context: Context) {
     fun hasKey(id: String): Boolean = key(id).isNotBlank()
 
     /** The provider's privacy line is said once, before anything leaves the phone. */
+    /** Online, offline, or let the app decide. Automatic until the person says otherwise. */
+    fun mode(): Mode = try {
+        Mode.valueOf(prefs.getString("mode", Mode.AUTOMATIC.name).orEmpty())
+    } catch (exc: Exception) {
+        Mode.AUTOMATIC
+    }
+
+    fun setMode(mode: Mode) {
+        prefs.edit().putString("mode", mode.name).apply()
+    }
+
     fun privacySaid(id: String): Boolean = prefs.getBoolean("privacy_$id", false)
 
     fun markPrivacySaid(id: String) {
