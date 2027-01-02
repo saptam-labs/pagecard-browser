@@ -20,6 +20,10 @@ object Journeys {
         "^(?:set an alarm|set alarm|wake me)(?:\\s+(?:for|at))?\\s+(.+)$",
         RegexOption.IGNORE_CASE
     )
+    private val LOCK = Regex(
+        "^(?:lock(?:\\s+(?:the|my))?\\s+(?:screen|phone)|turn off the screen|screen off)$",
+        RegexOption.IGNORE_CASE
+    )
     private val TIMER = Regex(
         "^(?:set a timer|timer)(?:\\s+for)?\\s+(.+)$",
         RegexOption.IGNORE_CASE
@@ -28,6 +32,9 @@ object Journeys {
     /** The steps this request needs, or null when it is not a journey we know. */
     fun expand(input: String): List<Action>? {
         val text = input.trim()
+        if (LOCK.matchEntire(text) != null) {
+            return listOf(Action(Actions.LOCK, summary = "lock the screen"))
+        }
         ALARM.matchEntire(text)?.let { match ->
             val clock = clockTime(match.groupValues[1]) ?: return null
             return listOf(
